@@ -102,7 +102,7 @@ footer ul{padding-left:1.2em;margin:0;max-width:44em}footer li{margin-block:8px}
 </style>
 <footer><div class="w"><h2>신청 전에 꼭 확인하세요</h2><ul>
 <li>2026년 12월 29일에 언론 보도와 공공기관 자료로 확인한 주요 지원금입니다. <span id="auto">자동으로 갱신되지 않습니다.</span></li>
-<li>시·도와 시·군·구가 따로 주는 지원금은 일부만 담았습니다. 부산·경남 외 지역은 전 주민 지원금과 전국 공통 지원금 위주입니다.</li>
+<li id="part">시·도와 시·군·구가 따로 주는 지원금은 일부만 담았습니다. 부산·경남 외 지역은 전 주민 지원금과 전국 공통 지원금 위주입니다.</li>
 <li>대부분 지금 있는 곳이 아니라 <b>주민등록 주소</b>를 기준으로 지급합니다. 소상공인 지원은 사업장 주소가 기준입니다.</li>
 <li>내 소득과 나이에 맞는 전체 목록은 <a href="https://www.gov.kr" target="_blank" rel="noopener">정부24</a>에 로그인해 ‘보조금24’에서 볼 수 있습니다. 전화는 1588-2188입니다.</li>
 <li>인터넷이 어려우면 신분증을 가지고 주민센터(행정복지센터)에 가셔도 됩니다.</li>
@@ -245,14 +245,26 @@ $('gps').onclick=()=>{
 };
 // 매일 받아 둔 정부24 자료. 없으면(파일 하나로만 열었을 때) 이 구역은 숨김
 let M=null,GV={s:'',scope:'g',max:20,cache:{}};
-const load=async s=>GV.cache[s]??=await fetch(`data/${M.files[s]}.json`).then(r=>{if(!r.ok)throw 0;return r.json()});
+// 신청기한 문구에서 마지막 날짜를 찾아 지났는지 확인
+const ended=t=>{
+ const m=[...t.matchAll(/(20\d\d)\s*[.\-\/년]\s*(\d{1,2})(?:\s*[.\-\/월]\s*(\d{1,2})(?!\d))?/g)];
+ if(!m.length)return false;
+ let l=m.at(-1),y=+l[1],mo=+l[2],d=+l[3]||0;
+ const z=t.slice(l.index+l[0].length).match(/^[^~]*~\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/);
+ if(z){mo=+z[1];d=+z[2]}else if(/~\s*$|~\s*[^\d\s]/.test(t.slice(l.index+l[0].length)))return false;
+ return new Date(y,d?mo-1:mo,d)<T;
+};
+const load=async s=>GV.cache[s]??=await fetch(`data/${M.files[s]}.json`).then(r=>{if(!r.ok)throw 0;return r.json()}).then(a=>{
+ a=a.filter(x=>!/시연|테스트\s*\(|테스트\d*$/.test(x.n));
+ for(const x of a){for(const k in x)if(typeof x[k]==='string'&&k!=='l')x[k]=x[k].replace(/\s*\|\|\s*/g,', ');x.e=ended(x.d)}
+ return a.sort((x,y)=>x.e-y.e)});
 async function gov(keep){
  if(!M)return;
  const key=S.s+S.g;
  if(!keep){GV.max=20;GV.key=key}
  $('gov').hidden=false;
  $('gt').textContent=`${S.s} ${S.g} 관련 공식 지원 목록`;
- $('gd').textContent=`정부24 자료를 ${M.date}에 받았습니다. 현금뿐 아니라 서비스와 감면도 들어 있습니다.`;
+ $('gd').textContent=`정부24 자료를 ${M.date}에 받았습니다. 현금뿐 아니라 서비스와 감면도 들어 있습니다. 기한이 지난 항목은 아래쪽에 모았으며, 해마다 다시 받는 지원도 있습니다.`;
  $('gs').innerHTML=[['g',S.g],['s',S.s+' 전체 대상'],['n','전국 공통']].map(([v,l])=>btn(v,l,v===GV.scope)).join('');
  let a;
  try{a=await load(GV.scope==='n'?'전국':S.s)}catch{$('gc').textContent='목록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.';$('gl').textContent='';$('more').hidden=true;return}
@@ -263,13 +275,13 @@ async function gov(keep){
  const w=$('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean),k=$('gk').value;
  a=a.filter(x=>(!fv||x.f===fv)&&(!k||!x.u||(k==='p'?/개인|가구/:/소상공인|법인|기업|시설|단체/).test(x.u))&&w.every(y=>(x.n+x.p+x.w+x.a+x.o).toLowerCase().includes(y)));
  $('gc').textContent=a.length?`${a.length.toLocaleString()}건`:'조건에 맞는 지원이 없습니다. 검색어를 줄이거나 다른 기관을 눌러 보세요.';
- $('gl').innerHTML=a.slice(0,GV.max).map(x=>`<details><summary><b>${esc(x.n)}</b><span>${esc([x.o,x.k,x.d&&'기한: '+x.d].filter(Boolean).join(' · '))}</span></summary><dl>${[['내용',x.a||x.p],['대상',x.w],['방법',x.h],['문의',x.t]].filter(y=>y[1]).map(y=>`<dt>${y[0]}</dt><dd>${esc(y[1])}</dd>`).join('')}</dl>${/^https?:\/\/(www\.)?gov\.kr\//.test(x.l)?`<a href="${esc(x.l)}" target="_blank" rel="noopener">정부24에서 자세히 보기</a>`:''}</details>`).join('');
+ $('gl').innerHTML=a.slice(0,GV.max).map(x=>`<details><summary><b>${esc(x.n)}</b><span>${esc([x.o,x.k,x.d&&(x.e?'지난 기한: ':'기한: ')+x.d].filter(Boolean).join(' · '))}</span></summary><dl>${[['내용',x.a||x.p],['대상',x.w],['방법',x.h],['문의',x.t]].filter(y=>y[1]).map(y=>`<dt>${y[0]}</dt><dd>${esc(y[1])}</dd>`).join('')}</dl>${/^https?:\/\/(www\.)?gov\.kr\//.test(x.l)?`<a href="${esc(x.l)}" target="_blank" rel="noopener">정부24에서 자세히 보기</a>`:''}</details>`).join('');
  $('more').hidden=a.length<=GV.max;
 }
 $('gs').onclick=e=>{const v=e.target.dataset.v;if(v){GV.scope=v;gov()}};
 $('q').oninput=$('gf').onchange=$('gk').onchange=()=>gov();
 $('more').onclick=()=>{GV.max+=20;gov(1)};
-fetch('data/meta.json').then(r=>r.ok?r.json():null).then(m=>{if(!m?.files)return;M=m;$('auto').textContent='이 부분은 자동으로 바뀌지 않고, 정부24 공식 지원 목록만 매일 갱신됩니다.';gov()}).catch(()=>{});
+fetch('data/meta.json').then(r=>r.ok?r.json():null).then(m=>{if(!m?.files)return;M=m;$('auto').textContent='이 부분은 자동으로 바뀌지 않고, 정부24 공식 지원 목록만 매일 갱신됩니다.';$('part').textContent='정부24에 올라오지 않았거나 아직 반영되지 않은 지원금은 빠질 수 있습니다. 신청 전에 담당 기관에 확인하세요.';gov()}).catch(()=>{});
 $('every').innerHTML=D.filter(d=>d.per).sort((a,b)=>Object.keys(R).indexOf(a.s)-Object.keys(R).indexOf(b.s)).map(d=>`<button data-v="${d.s}|${d.g}"><span>${d.s} ${d.g}</span><b>${esc(d.a.replace('1인당 ',''))}${d.plan?' (추진)':''}</b></button>`).join('');
 draw();
 }
